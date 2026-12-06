@@ -72,9 +72,11 @@ public class DatabaseConfig {
 
         DataSource ds = null;
 
+        boolean explicitEnvDatabaseConfigured = envUrl != null && !envUrl.trim().isEmpty();
+
         if (targetUrl != null && !targetUrl.trim().isEmpty()) {
             try {
-                LOGGER.info("Attempting to connect to configured database: " + targetUrl);
+                LOGGER.info("Attempting to connect to configured database...");
                 DataSource candidate = DataSourceBuilder.create()
                         .url(targetUrl)
                         .username(targetUser)
@@ -86,7 +88,13 @@ public class DatabaseConfig {
                     ds = candidate;
                 }
             } catch (Exception ex) {
-                LOGGER.log(Level.WARNING, "Configured primary database not accessible: " + ex.getMessage());
+                LOGGER.log(Level.SEVERE, "Configured primary database not accessible: " + ex.getMessage());
+                if (explicitEnvDatabaseConfigured) {
+                    throw new IllegalStateException(
+                            "Failed to connect to configured production database (refusing to fall back to H2): " + ex.getMessage(),
+                            ex
+                    );
+                }
             }
         }
 
