@@ -9,7 +9,15 @@ import {
   CategorySpending 
 } from '../types';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://monetra-api-production.up.railway.app/api/v1';
+function resolveApiBaseUrl(): string {
+  const raw = (import.meta.env.VITE_API_BASE_URL || 'https://monetra-api-production.up.railway.app/api/v1').trim();
+  const withoutTrailingSlash = raw.replace(/\/+$/, '');
+  return withoutTrailingSlash.endsWith('/api/v1')
+    ? withoutTrailingSlash
+    : `${withoutTrailingSlash}/api/v1`;
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 class ApiClient {
   private token: string | null = null;

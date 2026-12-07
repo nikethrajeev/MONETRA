@@ -37,9 +37,14 @@ public class DatabaseConfig {
     @ConditionalOnMissingBean(DataSource.class)
     public DataSource dataSource() {
         // Priority 1: Environment Variables
-        String envUrl = System.getenv("DB_URL");
-        String envUser = System.getenv("DB_USERNAME") != null ? System.getenv("DB_USERNAME") : System.getenv("DB_USER");
+        String envUrl = trimToNull(System.getenv("DB_URL"));
+        String envUser = trimToNull(System.getenv("DB_USERNAME")) != null
+                ? trimToNull(System.getenv("DB_USERNAME"))
+                : trimToNull(System.getenv("DB_USER"));
         String envPass = System.getenv("DB_PASSWORD");
+        if (envPass != null) {
+            envPass = envPass.trim();
+        }
 
         // Railway / Cloud Environment Variables Fallback
         String railwayHost = System.getenv("MYSQLHOST");
@@ -76,22 +81,33 @@ public class DatabaseConfig {
 
         if (targetUrl != null && !targetUrl.trim().isEmpty()) {
             try {
-                LOGGER.info("Attempting to connect to configured database...");
-                DataSource candidate = DataSourceBuilder.create()
+                LOGGER.info("Attempting to connect to configured database (userConfigured="
+                        + (targetUser != null && !targetUser.isEmpty())
+                        + ", passwordConfigured=" + (targetPass != null && !targetPass.isEmpty()) + ")...");
+                DataSourceBuilder<?> builder = DataSourceBuilder.create()
                         .url(targetUrl)
                         .username(targetUser)
-                        .password(targetPass)
-                        .build();
+                        .password(targetPass);
+                if (targetUrl.startsWith("jdbc:mysql:")) {
+                    builder.driverClassName("com.mysql.cj.jdbc.Driver");
+                }
+                DataSource candidate = builder.build();
 
                 try (Connection conn = candidate.getConnection()) {
                     LOGGER.info("Successfully connected to primary database: " + conn.getMetaData().getDatabaseProductName());
                     ds = candidate;
                 }
             } catch (Exception ex) {
-                LOGGER.log(Level.SEVERE, "Configured primary database not accessible: " + ex.getMessage());
+                Throwable root = ex;
+                while (root.getCause() != null && root.getCause() != root) {
+                    root = root.getCause();
+                }
+                LOGGER.log(Level.SEVERE, "Configured primary database not accessible ["
+                        + root.getClass().getSimpleName() + "]: " + root.getMessage());
                 if (explicitEnvDatabaseConfigured) {
                     throw new IllegalStateException(
-                            "Failed to connect to configured production database (refusing to fall back to H2): " + ex.getMessage(),
+                            "Failed to connect to configured production database (refusing to fall back to H2) ["
+                                    + root.getClass().getSimpleName() + "]: " + root.getMessage(),
                             ex
                     );
                 }
@@ -157,5 +173,13 @@ public class DatabaseConfig {
     @ConditionalOnMissingBean(JdbcTemplate.class)
     public JdbcTemplate jdbcTemplate(DataSource dataSource) {
         return new JdbcTemplate(dataSource);
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }
