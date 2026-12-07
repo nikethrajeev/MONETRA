@@ -104,15 +104,31 @@ public class BudgetService {
         FinancialValidator.validatePositiveAmount(dto.getAmount(), "Budget Amount");
         FinancialValidator.validateNotBlank(dto.getName(), "Budget Name");
 
+        int targetMonth = dto.getMonth() != null ? dto.getMonth() : existing.getMonth();
+        int targetYear = dto.getYear() != null ? dto.getYear() : existing.getYear();
+        FinancialValidator.validateMonthAndYear(targetMonth, targetYear);
+
+        Long targetCategoryId = dto.getCategoryId();
+        if (targetCategoryId != null) {
+            categoryRepository.findByIdAndUserId(targetCategoryId, userId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Category", targetCategoryId));
+        }
+
+        boolean slotChanged = !java.util.Objects.equals(existing.getCategoryId(), targetCategoryId)
+                || existing.getMonth() != targetMonth
+                || existing.getYear() != targetYear;
+        if (slotChanged) {
+            Optional<Budget> conflict = budgetRepository.findByUserCategoryAndPeriod(userId, targetCategoryId, targetMonth, targetYear);
+            if (conflict.isPresent() && !conflict.get().getId().equals(budgetId)) {
+                throw new DuplicateResourceException("A budget for this category and period already exists");
+            }
+        }
+
         existing.setName(dto.getName().trim());
         existing.setAmount(dto.getAmount());
-        if (dto.getCategoryId() != null) {
-            categoryRepository.findByIdAndUserId(dto.getCategoryId(), userId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Category", dto.getCategoryId()));
-            existing.setCategoryId(dto.getCategoryId());
-        } else {
-            existing.setCategoryId(null);
-        }
+        existing.setCategoryId(targetCategoryId);
+        existing.setMonth(targetMonth);
+        existing.setYear(targetYear);
 
         budgetRepository.update(existing);
         return BudgetDto.fromEntity(existing);
