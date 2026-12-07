@@ -121,10 +121,12 @@ class RepositoryAndServiceIntegrationTest {
         // 6. Create Budget and check utilization
         BudgetDto budget = budgetService.createBudget(registeredUser.getId(),
                 new BudgetCreateDto(foodCat.getId(), "Food Budget", new BigDecimal("500.00"), today.getMonthValue(), today.getYear()));
+        assertThat(budget.getName()).isEqualTo("Food Budget");
 
         List<BudgetStatusDto> budgetStatuses = budgetService.getBudgetStatusesForPeriod(registeredUser.getId(), today.getMonthValue(), today.getYear());
         assertThat(budgetStatuses).hasSize(1);
         BudgetStatusDto foodStatus = budgetStatuses.get(0);
+        assertThat(foodStatus.getName()).isEqualTo("Food Budget");
         assertThat(foodStatus.getSpentAmount()).isEqualByComparingTo(new BigDecimal("250.00"));
         assertThat(foodStatus.getRemainingAmount()).isEqualByComparingTo(new BigDecimal("250.00"));
         assertThat(foodStatus.getPercentageUsed()).isEqualByComparingTo(new BigDecimal("50.00"));

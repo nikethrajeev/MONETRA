@@ -4,10 +4,12 @@ import {
   Category, 
   Transaction, 
   Budget, 
+  BudgetPayload,
   DashboardSummary, 
   MonthlyTrend, 
   CategorySpending 
 } from '../types';
+import { normalizeBudgetResponse } from '../utils/budgetValidation';
 
 function resolveApiBaseUrl(): string {
   const raw = (import.meta.env.VITE_API_BASE_URL || 'https://monetra-api-nhcn.onrender.com/api/v1').trim();
@@ -237,31 +239,24 @@ class ApiClient {
     if (month) query.append('month', month.toString());
     if (year) query.append('year', year.toString());
     const qs = query.toString() ? `?${query.toString()}` : '';
-    return this.request<Budget[]>(`/budgets${qs}`);
+    const budgets = await this.request<unknown[]>(`/budgets${qs}`);
+    return budgets.map(normalizeBudgetResponse);
   }
 
-  async createBudget(budget: {
-    categoryId: number;
-    amount: number;
-    budgetMonth: number;
-    budgetYear: number;
-  }): Promise<Budget> {
-    return this.request<Budget>('/budgets', {
+  async createBudget(budget: BudgetPayload): Promise<Budget> {
+    const createdBudget = await this.request<unknown>('/budgets', {
       method: 'POST',
       body: JSON.stringify(budget),
     });
+    return normalizeBudgetResponse(createdBudget);
   }
 
-  async updateBudget(id: number, budget: {
-    categoryId: number;
-    amount: number;
-    budgetMonth: number;
-    budgetYear: number;
-  }): Promise<Budget> {
-    return this.request<Budget>(`/budgets/${id}`, {
+  async updateBudget(id: number, budget: BudgetPayload): Promise<Budget> {
+    const updatedBudget = await this.request<unknown>(`/budgets/${id}`, {
       method: 'PUT',
       body: JSON.stringify(budget),
     });
+    return normalizeBudgetResponse(updatedBudget);
   }
 
   async deleteBudget(id: number): Promise<void> {

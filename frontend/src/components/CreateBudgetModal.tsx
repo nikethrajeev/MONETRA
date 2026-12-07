@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import { api } from '../api/client';
 import { Category, Budget } from '../types';
+import { BudgetFieldErrors, BudgetFormInput, validateBudgetForm } from '../utils/budgetValidation';
 
 interface CreateBudgetModalProps {
   isOpen: boolean;
@@ -21,12 +22,30 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
   selectedYear = 2026,
 }) => {
   const [categories, setCategories] = useState<Category[]>([]);
+  const [name, setName] = useState<string>('');
   const [categoryId, setCategoryId] = useState<number>(1);
   const [amount, setAmount] = useState<string>('');
   const [month, setMonth] = useState<number>(selectedMonth);
   const [year, setYear] = useState<number>(selectedYear);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<BudgetFieldErrors>({});
+
+  const getFormInput = (overrides: Partial<BudgetFormInput> = {}): BudgetFormInput => ({
+    name,
+    categoryId,
+    amount,
+    month,
+    year,
+    validCategoryIds: categories.map((category) => category.id),
+    ...overrides,
+  });
+
+  const updateFieldError = (field: keyof BudgetFieldErrors, input: BudgetFormInput) => {
+    if (!fieldErrors[field]) return;
+    const message = validateBudgetForm(input).errors[field];
+    setFieldErrors((current) => ({ ...current, [field]: message }));
+  };
 
   // Close on Escape key
   useEffect(() => {
@@ -42,23 +61,19 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setError(null);
+      setFieldErrors({});
+      setName(editBudget?.name ?? '');
+      setCategoryId(editBudget?.categoryId ?? 1);
+      setAmount(editBudget ? String(editBudget.amount) : '');
+      setMonth(editBudget?.budgetMonth ?? selectedMonth);
+      setYear(editBudget?.budgetYear ?? selectedYear);
       api.getCategories()
         .then(cats => {
           const expenseCats = cats.filter(c => c.type === 'EXPENSE');
           setCategories(expenseCats);
 
-          if (editBudget) {
-            setCategoryId(editBudget.categoryId);
-            setAmount(String(editBudget.amount));
-            setMonth(editBudget.budgetMonth);
-            setYear(editBudget.budgetYear);
-          } else {
-            setAmount('');
-            setMonth(selectedMonth);
-            setYear(selectedYear);
-            if (expenseCats.length > 0) {
-              setCategoryId(expenseCats[0].id);
-            }
+          if (!editBudget && expenseCats.length > 0) {
+            setCategoryId(expenseCats[0].id);
           }
         })
         .catch((err) => {
@@ -73,23 +88,16 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
     e.preventDefault();
     if (isSubmitting) return;
 
-    const parsedAmount = parseFloat(amount);
-    if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) {
-      setError('Please enter a valid monthly limit amount');
+    setError(null);
+    const { errors, payload } = validateBudgetForm(getFormInput());
+    setFieldErrors(errors);
+    if (!payload) {
       return;
     }
 
     setIsSubmitting(true);
-    setError(null);
 
     try {
-      const payload = {
-        categoryId,
-        amount: parsedAmount,
-        budgetMonth: month,
-        budgetYear: year,
-      };
-
       if (editBudget) {
         await api.updateBudget(editBudget.id, payload);
       } else {
@@ -98,9 +106,9 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
 
       onSuccess();
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Budget submit error:', err);
-      setError(err.message || 'Failed to save budget.');
+      setError(err instanceof Error ? err.message : 'Failed to save budget.');
     } finally {
       setIsSubmitting(false);
     }
@@ -127,19 +135,43 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="p-6 space-y-4">
           {error && (
             <div className="p-3 text-xs bg-[#EF4444]/15 border border-[#EF4444]/30 text-[#F87171] rounded-xl leading-relaxed">
               {error}
             </div>
           )}
 
+          {/* Budget Name */}
+          <div>
+            <label htmlFor="budget-name" className="block text-xs font-medium text-[#8B949E] mb-1.5">Budget Name</label>
+            <input
+              id="budget-name"
+              type="text"
+              value={name}
+              onChange={(e) => {
+                const value = e.target.value;
+                setName(value);
+                updateFieldError('name', getFormInput({ name: value }));
+              }}
+              aria-invalid={!!fieldErrors.name}
+              aria-describedby={fieldErrors.name ? 'budget-name-error' : undefined}
+              placeholder="e.g. Monthly groceries"
+              className="w-full bg-[#15191E] border border-[#1F242C] rounded-xl px-3.5 py-2.5 text-white placeholder-[#4B5563] text-sm focus:outline-none focus:border-[#00C853] transition-colors"
+            />
+            {fieldErrors.name && <p id="budget-name-error" className="mt-1.5 text-xs text-[#F87171]">{fieldErrors.name}</p>}
+          </div>
+
           {/* Category */}
           <div>
             <label className="block text-xs font-medium text-[#8B949E] mb-1.5">Category</label>
             <select
               value={categoryId}
-              onChange={(e) => setCategoryId(Number(e.target.value))}
+              onChange={(e) => {
+                const value = Number(e.target.value);
+                setCategoryId(value);
+                updateFieldError('categoryId', getFormInput({ categoryId: value }));
+              }}
               disabled={!!editBudget} // Category cannot be changed in update
               className="w-full bg-[#15191E] border border-[#1F242C] rounded-xl px-3.5 py-2.5 text-white text-xs focus:outline-none focus:border-[#00C853] disabled:opacity-70"
             >
@@ -149,6 +181,7 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
                 </option>
               ))}
             </select>
+            {fieldErrors.categoryId && <p className="mt-1.5 text-xs text-[#F87171]">{fieldErrors.categoryId}</p>}
           </div>
 
           {/* Monthly Limit */}
@@ -163,10 +196,17 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
                 required
                 placeholder="e.g. 15000"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setAmount(value);
+                  updateFieldError('amount', getFormInput({ amount: value }));
+                }}
+                aria-invalid={!!fieldErrors.amount}
+                aria-describedby={fieldErrors.amount ? 'budget-amount-error' : undefined}
                 className="w-full bg-[#15191E] border border-[#1F242C] rounded-xl pl-8 pr-4 py-2.5 text-white placeholder-[#4B5563] text-sm focus:outline-none focus:border-[#00C853] transition-colors"
               />
             </div>
+            {fieldErrors.amount && <p id="budget-amount-error" className="mt-1.5 text-xs text-[#F87171]">{fieldErrors.amount}</p>}
           </div>
 
           {/* Month & Year Selection */}
@@ -175,7 +215,12 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
               <label className="block text-xs font-medium text-[#8B949E] mb-1.5">Month</label>
               <select
                 value={month}
-                onChange={(e) => setMonth(Number(e.target.value))}
+                onChange={(e) => {
+                  const value = Number(e.target.value);
+                  setMonth(value);
+                  updateFieldError('month', getFormInput({ month: value }));
+                }}
+                aria-invalid={!!fieldErrors.month}
                 className="w-full bg-[#15191E] border border-[#1F242C] rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-[#00C853]"
               >
                 {[
@@ -197,18 +242,25 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
                   </option>
                 ))}
               </select>
+              {fieldErrors.month && <p className="mt-1.5 text-xs text-[#F87171]">{fieldErrors.month}</p>}
             </div>
             <div>
               <label className="block text-xs font-medium text-[#8B949E] mb-1.5">Year</label>
               <select
                 value={year}
-                onChange={(e) => setYear(Number(e.target.value))}
+                onChange={(e) => {
+                  const value = Number(e.target.value);
+                  setYear(value);
+                  updateFieldError('year', getFormInput({ year: value }));
+                }}
+                aria-invalid={!!fieldErrors.year}
                 className="w-full bg-[#15191E] border border-[#1F242C] rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-[#00C853]"
               >
                 <option value={2025} className="bg-[#12161A] text-white">2025</option>
                 <option value={2026} className="bg-[#12161A] text-white">2026</option>
                 <option value={2027} className="bg-[#12161A] text-white">2027</option>
               </select>
+              {fieldErrors.year && <p className="mt-1.5 text-xs text-[#F87171]">{fieldErrors.year}</p>}
             </div>
           </div>
 

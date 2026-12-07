@@ -48,13 +48,23 @@ export interface Budget {
   categoryName?: string;
   categoryIcon?: string;
   categoryColor?: string;
+  name: string;
   amount: number;
   budgetMonth: number;
   budgetYear: number;
   spentAmount: number;
   remainingAmount: number;
   utilizationPercentage: number;
-  status: 'NORMAL' | 'WARNING' | 'EXCEEDED';
+  status: 'OK' | 'NORMAL' | 'WARNING' | 'EXCEEDED';
+  alertMessage?: string;
+}
+
+export interface BudgetPayload {
+  name: string;
+  categoryId: number;
+  amount: number;
+  month: number;
+  year: number;
 }
 
 export interface MonthlyTrend {
