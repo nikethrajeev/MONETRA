@@ -10,7 +10,7 @@ import {
 } from '../types';
 
 function resolveApiBaseUrl(): string {
-  const raw = (import.meta.env.VITE_API_BASE_URL || 'https://monetra-api-production.up.railway.app/api/v1').trim();
+  const raw = (import.meta.env.VITE_API_BASE_URL || 'https://monetra-api-nhcn.onrender.com/api/v1').trim();
   const withoutTrailingSlash = raw.replace(/\/+$/, '');
   return withoutTrailingSlash.endsWith('/api/v1')
     ? withoutTrailingSlash
