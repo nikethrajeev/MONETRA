@@ -214,7 +214,7 @@ export const Auth: React.FC<AuthProps> = ({ initialMode = 'login' }) => {
                       <input
                         type="text"
                         required
-                        placeholder="Niketh Rajeev"
+                        placeholder="Enter your full name"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         className="w-full bg-[#13171C] border border-[#21262D] rounded-xl pl-11 pr-4 py-2.5 text-white placeholder-[#586069] text-sm focus:outline-none focus:border-[#00C853] focus:ring-1 focus:ring-[#00C853]/30 transition-all"
